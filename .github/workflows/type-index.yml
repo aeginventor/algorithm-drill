@@ -1,0 +1,39 @@
+name: 유형별 목차
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # Actions 탭에서 직접 실행할 때
+
+permissions:
+  contents: write
+
+concurrency:
+  group: type-index
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 목차를 만들어 올리기
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # 목차를 만드는 사이 백준허브가 새 풀이를 올리면 push 가 거절되므로, 최신 상태에서 다시 만든다.
+          for _ in 1 2 3; do
+            git fetch --depth 1 origin "$GITHUB_REF_NAME"
+            git reset --hard FETCH_HEAD
+            python3 .github/scripts/type_index.py
+            git add -A
+            if git diff --cached --quiet; then
+              echo "바뀐 내용이 없습니다."
+              exit 0
+            fi
+            git commit -m "유형별 목차 갱신"
+            git push origin "HEAD:$GITHUB_REF_NAME" && exit 0
+            sleep 5
+          done
+          exit 1
