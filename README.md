@@ -13,6 +13,7 @@ This is an auto push repository for Baekjoon Online Judge created with [Baekjoon
 
 | 유형 | 합계 | 브론즈 | 실버 |
 | --- | ---: | ---: | ---: |
+| [브루트포싱](<유형별/백준/브루트포싱.md>) | 1 |  | 1 |
 | [백트래킹](<유형별/백준/백트래킹.md>) | 1 |  | 1 |
 
 #### 수학
@@ -21,11 +22,5 @@ This is an auto push repository for Baekjoon Online Judge created with [Baekjoon
 | --- | ---: | ---: | ---: |
 | [수학](<유형별/백준/수학.md>) | 2 | 2 |  |
 | [사칙연산](<유형별/백준/사칙연산.md>) | 1 | 1 |  |
-
-#### 그 밖의 유형
-
-| 유형 | 합계 | 브론즈 | 실버 |
-| --- | ---: | ---: | ---: |
-| [브루트포싱](<유형별/백준/브루트포싱.md>) | 1 |  | 1 |
 
 <!-- 유형별 목차 끝 -->
