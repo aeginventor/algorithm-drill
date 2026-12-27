@@ -3,6 +3,8 @@ This is an auto push repository for Baekjoon Online Judge created with [Baekjoon
 
 <!-- 유형별 목차 시작 (아래 '끝' 줄까지는 자동으로 다시 쓰므로 고치지 마세요) -->
 
+**[풀이 기록](<기록.md>)** · 3문제 · Python 3 · 다시 풀 것 0개
+
 ## 유형별 목차
 
 유형 이름을 누르면 그 유형의 문제와 내 코드가 나옵니다. 한 문제가 여러 유형에 들어갈 수 있습니다.
