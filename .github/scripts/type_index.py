@@ -16,13 +16,14 @@ import re
 import sys
 import unicodedata
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import quote, urlsplit
 
 PAGES = "유형별"  # 유형 문서를 두는 폴더
 PAGE_MARK = "<!-- 자동으로 만든 문서"  # 이 글로 시작하는 문서만 지우거나 다시 쓴다
+NOTES = "한 줄 모음"  # 유형 문서 끝에 모은 한 줄의 제목
 START, END = "<!-- 유형별 목차 시작", "<!-- 유형별 목차 끝 -->"
 
 SITES = {
@@ -102,6 +103,10 @@ class Problem:
     types: list[str]
     solved_on: str  # '2026-12-25', 모르면 ''
     codes: list[Path]
+    # 아래 셋은 records.py 가 채운다. 비어 있으면 목차는 결과 없이 만들어진다.
+    marks: dict[Path, str] = field(default_factory=dict)  # 코드 파일마다 적힌 결과: 'O', '△', 'X'
+    notes: list[str] = field(default_factory=list)  # 유형 문서에 모아 보여 줄 한 줄
+    again: bool = False  # 다시 풀 문제인가
 
 
 # ── 읽기 ──────────────────────────────────────────────────────────────
@@ -125,8 +130,15 @@ def read_problems(root: Path) -> list[Problem]:
 
 
 def read_problem(readme: Path) -> Problem | None:
-    """백준허브가 만든 README.md 가 아니면 None."""
-    text = readme.read_text(encoding="utf-8", errors="replace")
+    problem = parse_problem(readme.read_text(encoding="utf-8", errors="replace"))
+    if problem:
+        files = [file for file in readme.parent.iterdir() if file.is_file() and is_code(file.name)]
+        problem.codes = sorted(files, key=lambda file: (language_order(file), file.name))
+    return problem
+
+
+def parse_problem(text: str) -> Problem | None:
+    """README.md 의 글을 읽는다. 백준허브가 만든 것이 아니면 None."""
     head = re.search(r"^# \[(.+?)\] (.+) - (\S+) *\n\s*\[문제 링크\]\((\S+)\)", text, re.MULTILINE)
     if head is None:
         return None
@@ -142,7 +154,7 @@ def read_problem(readme: Path) -> Problem | None:
         link=link,
         types=read_types(text) or [NO_TYPE],
         solved_on="{}-{:0>2}-{:0>2}".format(*day.groups()) if day else "",
-        codes=sorted(file for file in readme.parent.iterdir() if is_code(file)),
+        codes=[],
     )
 
 
@@ -173,20 +185,28 @@ def read_types(text: str) -> list[str]:
     return path[1:][-1:]
 
 
-def is_code(file: Path) -> bool:
+def language(code: Path) -> str:
+    return LANGUAGES.get(code.suffix[1:].lower(), "코드")
+
+
+def language_order(file: Path) -> int:
+    return [*LANGUAGES, extension := file.suffix[1:].lower()].index(extension)
+
+
+def is_code(name: str) -> bool:
     # input1.txt, output1.txt 는 백준허브의 예제 저장 옵션이 만든 파일이다.
-    sample = re.fullmatch(r"(input|output)\d*\.txt", file.name)
-    return file.is_file() and file.suffix != ".md" and not file.name.startswith(".") and not sample
+    return not (name.endswith(".md") or name.startswith(".") or re.fullmatch(r"(input|output)\d*\.txt", name))
 
 
 # ── 쓰기 ──────────────────────────────────────────────────────────────
 
 
-def build(root: Path, problems: list[Problem]) -> tuple[str, dict[Path, str]]:
-    """README.md 에 넣을 목차와 유형 문서들을 만든다."""
+def build(root: Path, problems: list[Problem], top: str = "") -> tuple[str, dict[Path, str]]:
+    """README.md 에 넣을 목차와 유형 문서들을 만든다. top 은 목차 위에 적을 한 줄이다."""
     index = [
         f"{START} (아래 '끝' 줄까지는 자동으로 다시 쓰므로 고치지 마세요) -->",
         "",
+        *([top, ""] if top else []),
         "## 유형별 목차",
         "",
         "유형 이름을 누르면 그 유형의 문제와 내 코드가 나옵니다. 한 문제가 여러 유형에 들어갈 수 있습니다.",
@@ -200,6 +220,7 @@ def build(root: Path, problems: list[Problem]) -> tuple[str, dict[Path, str]]:
             for name in problem.types:
                 types[name].append(problem)
         stages = list(group_by(sites[site], lambda p: p.level.stage))
+        columns = [*stages, "다시 풀기"] if any(p.again for p in sites[site]) else stages
         index += [f"### {site} ({len(sites[site])}문제)", ""]
         for group, members in arrange(site, types).items():
             rows = []
@@ -209,12 +230,13 @@ def build(root: Path, problems: list[Problem]) -> tuple[str, dict[Path, str]]:
                 page = root / PAGES / site / f"{file_name}.md"
                 pages[page] = type_page(root, page, title, types[name])
                 counts = group_by(types[name], lambda p: p.level.stage)
+                counts["다시 풀기"] = [p for p in types[name] if p.again]
                 rows.append(
                     [f"[{escape(title)}]({link_to(page, root / 'README.md')})", len(types[name])]
-                    + [len(counts[stage]) if stage in counts else "" for stage in stages]
+                    + [len(counts[column]) if counts.get(column) else "" for column in columns]
                 )
             index += [f"#### {group}", ""] if group else []
-            index += table(["유형", "합계", *stages], ["---", "---:", *["---:"] * len(stages)], rows)
+            index += table(["유형", "합계", *columns], ["---", "---:", *["---:"] * len(columns)], rows)
     return "\n".join([*index, END]), pages
 
 
@@ -235,6 +257,9 @@ def arrange(site: str, types: dict[str, list[Problem]]) -> dict[str, dict[str, s
 def type_page(root: Path, page: Path, title: str, problems: list[Problem]) -> str:
     stages = group_by(problems, lambda p: p.level.stage)
     jumps = [f"[{stage} {len(items)}개](#{anchor(stage)})" for stage, items in stages.items()]
+    notes = [f"- {note}" for problem in problems for note in problem.notes]
+    if notes:
+        jumps.append(f"[한 줄 {len(notes)}개](#{anchor(NOTES)})")
     lines = [
         f"{PAGE_MARK}입니다. 고쳐도 새 풀이가 올라오면 다시 써집니다. -->",
         "",
@@ -256,6 +281,8 @@ def type_page(root: Path, page: Path, title: str, problems: list[Problem]) -> st
         ]
         lines += [f"## {stage}", ""]
         lines += table(["난이도", "번호", "문제", "내 코드", "푼 날"], ["---", "---:", "---", "---", "---"], rows)
+    if notes:
+        lines += [f"## {NOTES}", "", *notes, ""]
     return "\n".join(lines)
 
 
@@ -264,10 +291,10 @@ def code_links(problem: Problem, page: Path) -> str:
     seen: dict[str, int] = defaultdict(int)
     links = []
     for code in problem.codes:
-        language = LANGUAGES.get(code.suffix[1:].lower(), "코드")
-        seen[language] += 1
-        label = language if seen[language] == 1 else f"{language} {seen[language]}번째"
-        links.append(f"[{label}]({link_to(code, page)})")
+        name = language(code)
+        seen[name] += 1
+        label = name if seen[name] == 1 else f"{name} {seen[name]}번째"
+        links.append(f"[{label}]({link_to(code, page)}) {problem.marks.get(code, '')}".rstrip())
     return " · ".join(links)
 
 
@@ -297,11 +324,8 @@ def link_to(target: Path, page: Path, suffix: str = "") -> str:
     return "<" + re.sub(r"[%#?<>|\\`]", lambda found: quote(found[0]), path) + suffix + ">"
 
 
-def main() -> None:
-    root = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
-    problems = read_problems(root)
-    index, pages = build(root, problems)
-
+def write(root: Path, index: str, pages: dict[Path, str]) -> None:
+    """목차를 README.md 의 표시 줄 사이에 넣고 문서들을 쓴다."""
     readme = root / "README.md"
     text = readme.read_text(encoding="utf-8") if readme.exists() else ""
     start, end = text.find(START), text.find(END)
@@ -319,6 +343,13 @@ def main() -> None:
     for old in (root / PAGES).rglob("*.md"):  # 이제 문제가 없는 유형의 문서를 지운다.
         if old not in pages and old.read_text(encoding="utf-8").startswith(PAGE_MARK):
             old.unlink()
+
+
+def main() -> None:
+    root = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
+    problems = read_problems(root)
+    index, pages = build(root, problems)
+    write(root, index, pages)
     print(f"문제 {len(problems)}개를 유형 {len(pages) - 1}개로 정리했습니다.")
 
 
