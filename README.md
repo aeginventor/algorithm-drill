@@ -3,13 +3,13 @@ This is an auto push repository for Baekjoon Online Judge created with [Baekjoon
 
 <!-- 유형별 목차 시작 (아래 '끝' 줄까지는 자동으로 다시 쓰므로 고치지 마세요) -->
 
-**[풀이 기록](<기록.md>)** · 6문제 · Python 6 · 다시 풀 것 0개
+**[풀이 기록](<기록.md>)** · 7문제 · Python 7 · 다시 풀 것 0개
 
 ## 유형별 목차
 
 유형 이름을 누르면 그 유형의 문제와 내 코드가 나옵니다. 한 문제가 여러 유형에 들어갈 수 있습니다.
 
-### 백준 (6문제)
+### 백준 (7문제)
 
 #### 구현·문자열·정렬
 
@@ -30,6 +30,7 @@ This is an auto push repository for Baekjoon Online Judge created with [Baekjoon
 
 | 유형 | 합계 | 브론즈 | 실버 |
 | --- | ---: | ---: | ---: |
+| [그리디](<유형별/백준/그리디.md>) | 1 | 1 |  |
 | [분할 정복](<유형별/백준/분할 정복.md>) | 1 |  | 1 |
 
 #### 수학
