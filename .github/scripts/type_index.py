@@ -112,8 +112,11 @@ class Problem:
 # ── 읽기 ──────────────────────────────────────────────────────────────
 
 
-def read_problems(root: Path) -> list[Problem]:
-    """모든 문제를 쉬운 것부터 돌려준다. 같은 문제가 두 폴더에 있으면 하나로 합친다."""
+def read_problems(root: Path, before: dict[tuple[str, str], Problem] | None = None) -> list[Problem]:
+    """모든 문제를 쉬운 것부터 돌려준다. 같은 문제가 두 폴더에 있으면 하나로 합친다.
+
+    before 는 유형이 적혀 있던 지난 README.md 의 내용이다. 백준허브는 난이도와 유형을 받아 오지 못하면 비운 채로 덮어쓴다.
+    """
     problems: dict[tuple[str, str], Problem] = {}
     for readme in sorted(root.rglob("README.md")):
         if any(part.startswith(".") for part in readme.relative_to(root).parts):
@@ -126,6 +129,9 @@ def read_problems(root: Path) -> list[Problem]:
             older, problem = sorted([problems[key], problem], key=lambda p: p.solved_on)
             problem.codes = older.codes + problem.codes
         problems[key] = problem
+    for key, problem in problems.items():
+        if problem.types == [NO_TYPE] and before and key in before:
+            problem.level, problem.types = before[key].level, before[key].types
     return sorted(problems.values(), key=lambda p: (p.level, p.number.zfill(10)))
 
 
@@ -178,7 +184,7 @@ def read_level(text: str) -> Level:
 def read_types(text: str) -> list[str]:
     tags = read_section(text, "분류")
     if tags:
-        return [] if tags == "Empty" else [RENAMED.get(tag, tag) for tag in tags.split(", ")]
+        return [] if tags in ("Empty", "분류 없음") else [RENAMED.get(tag, tag) for tag in tags.split(", ")]
     # 프로그래머스는 '코딩테스트 연습 > 스택/큐' 의 마지막 이름이 유형이다.
     # 예전 백준허브는 전각 문자(／)로 적었으므로, 같은 유형이 둘로 나뉘지 않게 맞춘다.
     path = unicodedata.normalize("NFKC", read_section(text, "구분")).split(" > ")
@@ -274,6 +280,12 @@ def type_page(root: Path, page: Path, title: str, problems: list[Problem]) -> st
         ),
         "",
     ]
+    if title == NO_TYPE and problems[0].site == "백준":
+        lines += [
+            "백준허브가 난이도와 유형을 받아 오지 못한 문제가 여기에 모입니다.",
+            "백준의 채점 현황에서 '맞았습니다!!' 옆에 있는 'GitHub에 업로드' 버튼을 누르면 대부분 제자리로 갑니다.",
+            "",
+        ]
     for stage, items in stages.items():
         rows = [
             [p.level.name, p.number, f"[{escape(p.title)}]({p.link})", code_links(p, page), p.solved_on]

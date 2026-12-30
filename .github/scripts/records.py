@@ -31,7 +31,7 @@ from urllib.parse import quote
 sys.dont_write_bytecode = True  # __pycache__ 폴더가 저장소에 올라가지 않게 한다
 
 import type_index  # noqa: E402
-from type_index import LANGUAGES, PAGE_MARK, escape, link_to, parse_problem, read_section, table  # noqa: E402
+from type_index import LANGUAGES, NO_TYPE, PAGE_MARK, escape, link_to, parse_problem, read_section, table  # noqa: E402
 
 KEEP_STATEMENT = False  # True 로 바꾸면 README.md 에 백준 문제 본문을 남긴다
 RECORDS = "기록.md"
@@ -88,9 +88,10 @@ class Change(NamedTuple):
 # ── 읽기 ──────────────────────────────────────────────────────────────
 
 
-def read_solves(root: Path) -> dict[tuple[str, str], list[Solve]]:
-    """{(사이트, 문제 번호): 푼 순서대로 나열한 풀이}"""
+def read_solves(root: Path) -> tuple[dict[tuple[str, str], list[Solve]], dict[tuple[str, str], type_index.Problem]]:
+    """{(사이트, 문제 번호): 푼 순서대로 나열한 풀이} 와 {(사이트, 문제 번호): 유형이 적혀 있던 마지막 README.md}"""
     solves: dict[tuple[str, str], list[Solve]] = defaultdict(list)
+    typed: dict[tuple[str, str], type_index.Problem] = {}
     files: dict[str, str] = {}  # 그 커밋까지 쌓인 파일: {위치: 내용의 번호}
     with Blobs(root) as blobs:
         for commit, when, changes in read_commits(root):
@@ -106,6 +107,8 @@ def read_solves(root: Path) -> dict[tuple[str, str], list[Solve]]:
                 problem = parse_problem(blobs.read(files[readme])) if files.get(readme, "").strip("0") else None
                 if problem is None:
                     continue
+                if problem.types != [NO_TYPE]:
+                    typed[problem.site, problem.number] = problem
                 known = solves[problem.site, problem.number]
                 if change.new in moved:  # 난이도가 바뀌어 폴더를 옮긴 것
                     for solve in known:
@@ -123,7 +126,7 @@ def read_solves(root: Path) -> dict[tuple[str, str], list[Solve]]:
                     same[-1].blob, same[-1].commit = solve.blob, solve.commit
                     if solve.note.mark and (by_hand or not same[-1].note.mark):
                         same[-1].note = solve.note
-    return {key: merge_days(sorted(known, key=lambda s: s.at)) for key, known in solves.items()}
+    return {key: merge_days(sorted(known, key=lambda s: s.at)) for key, known in solves.items()}, typed
 
 
 def read_solve(blobs: Blobs, change: Change, readme: str, commit: str, when: datetime) -> Solve:
@@ -355,8 +358,8 @@ def unfinished(solves: list[Solve]) -> Solve | None:
 def main() -> None:
     root = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
     links = Links(root)
-    records = read_solves(root)
-    problems = type_index.read_problems(root)
+    records, typed = read_solves(root)
+    problems = type_index.read_problems(root, typed)
     solved = [(problem, records.get((problem.site, problem.number), [])) for problem in problems]
     for problem, solves in solved:
         problem.again = bool(unfinished(solves))
